@@ -164,14 +164,32 @@ function renderRekapPajak() {
             + " " + (kurangLebihBayar >= 0 ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400");
     }
 
+    // Kartu ringkas Beranda-style untuk layar sempit - data sama.
+    const elKeluaranMobile = document.getElementById('rekapPPNKeluaranMobile');
+    const elMasukanMobile = document.getElementById('rekapPPNMasukanMobile');
+    const elKurangLebihMobile = document.getElementById('rekapPPNKurangLebihMobile');
+    const elPPh23Mobile = document.getElementById('rekapPPh23Mobile');
+    const elDPPPh21Mobile = document.getElementById('rekapDPPPh21Mobile');
+
+    if (elKeluaranMobile) elKeluaranMobile.innerText = formatRupiah(rekap.totalPPNKeluaran);
+    if (elMasukanMobile) elMasukanMobile.innerText = formatRupiah(rekap.totalPPNMasukan);
+    if (elPPh23Mobile) elPPh23Mobile.innerText = formatRupiah(rekap.totalPPh23);
+    if (elDPPPh21Mobile) elDPPPh21Mobile.innerText = formatRupiah(rekap.totalDPPPh21);
+    if (elKurangLebihMobile) {
+        const label = kurangLebihBayar >= 0 ? "Kurang Bayar" : "Lebih Bayar";
+        elKurangLebihMobile.innerText = formatRupiah(Math.abs(kurangLebihBayar)) + " (" + label + ")";
+    }
+
     renderCetakPajakBerjenjang(rekap, kurangLebihBayar);
 
     const tbody = document.getElementById('tabelRekapPajak');
+    const kartuContainer = document.getElementById('kartuRekapPajak');
     if (!tbody) return;
     tbody.innerHTML = "";
 
     if (rekap.baris.length === 0) {
         tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-stone-400 dark:text-stone-500">Belum ada transaksi berparameter pajak tercatat pada periode ini.</td></tr>`;
+        if (kartuContainer) kartuContainer.innerHTML = `<p class="p-8 text-center text-stone-400 dark:text-stone-500 text-sm">Belum ada transaksi berparameter pajak tercatat pada periode ini.</p>`;
         return;
     }
 
@@ -201,6 +219,39 @@ function renderRekapPajak() {
             tbody.appendChild(tr);
         });
     });
+
+    renderKartuRekapPajakMobile(kelompok, kartuContainer);
+}
+
+// Versi kartu untuk layar sempit - data & pengelompokan sama persis dengan
+// tabel desktop di atas (parameter `kelompok` yang sama), hanya gaya
+// tampilan yang mengikuti komponen "-mobile" (css/style.css).
+function renderKartuRekapPajakMobile(kelompok, container) {
+    if (!container) return;
+
+    container.innerHTML = Object.keys(kelompok).sort().reverse().map(masa => `
+        <div>
+            <h4 class="text-[11px] font-bold text-stone-500 dark:text-stone-400 uppercase tracking-wide mb-2">Masa Pajak ${escapeHtml(masa)}</h4>
+            <div class="space-y-2">
+                ${kelompok[masa].map(({ jurnal, dpp, arah, nilaiPajak }) => `
+                    <div class="border border-stone-200/70 dark:border-stone-800 rounded-[0.625rem] p-4">
+                        <div class="flex justify-between items-start gap-2 mb-2">
+                            <div class="min-w-0">
+                                <p class="row-title-mobile">${escapeHtml(jurnal.id_jurnal)}</p>
+                                <p class="row-sub-mobile">${escapeHtml(jurnal.tanggal)} &middot; ${escapeHtml(jurnal.no_bukti)}</p>
+                            </div>
+                            <span class="badge-tag-mobile shrink-0">${escapeHtml(jurnal.kode_pajak)}</span>
+                        </div>
+                        <p class="text-xs text-stone-500 dark:text-stone-400 mb-2 truncate">${escapeHtml(jurnal.keterangan) || '-'}</p>
+                        <div class="flex justify-between items-center gap-2 border-t border-stone-100 dark:border-stone-800 pt-2">
+                            <span class="text-[11px] text-stone-400 dark:text-stone-500 min-w-0 flex-1">${arah} &middot; DPP ${dpp === 0 ? '-' : dpp.toLocaleString('id-ID')}</span>
+                            <span class="font-bold text-stone-900 dark:text-stone-100 text-xs shrink-0">${nilaiPajak === null ? '-' : Math.round(nilaiPajak).toLocaleString('id-ID')}</span>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        </div>
+    `).join('');
 }
 
 async function muatRekapPajak() {
