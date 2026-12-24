@@ -9,6 +9,16 @@ const app = initializeApp(CONFIG.FIREBASE_CONFIG);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+// Role yang sah menurut Firestore Rules (lihat rolePenggunaSaatIni() di
+// firestore.rules) - dipakai untuk menolak sesi SEBELUM dibuat, bukan cuma
+// menyembunyikan menu. Tanpa ini, pengguna yang aksesnya dicabut lewat
+// "Cabut Akses" (users.html) tetap bisa login (akun Firebase Auth-nya tidak
+// ikut dihapus) dan diam-diam mendapat sesi client-side "Akuntan" (nilai
+// fallback lama) - sesi itu tampak berfungsi di UI padahal setiap
+// baca/tulis Firestore akan ditolak Rules, membingungkan pengguna maupun
+// Super Admin yang mengira akses sudah benar-benar dicabut.
+const ROLE_SAH = ["Super Admin", "Admin", "Akuntan", "Auditor"];
+
 document.addEventListener("DOMContentLoaded", function() {
     // 1. Muat Branding Dinamis (Logo & Favicon)
     muatBrandingLogin();
@@ -36,13 +46,23 @@ document.addEventListener("DOMContentLoaded", function() {
             if (!sessionStorage.getItem("erapee_user_session")) {
                 try {
                     const userDoc = await getDoc(doc(db, "users", user.email));
-                    let role = "Akuntan";
+                    let role = null;
                     let nama = "";
                     if (userDoc.exists()) {
-                        role = userDoc.data().role || "Akuntan";
+                        role = userDoc.data().role || null;
                         nama = userDoc.data().nama || "";
                     } else if (user.email === "hi.wantan@gmail.com") {
                         role = "Super Admin";
+                    }
+
+                    if (!ROLE_SAH.includes(role)) {
+                        // Akun Firebase Auth-nya valid (berhasil login), tapi tidak/
+                        // tidak lagi punya pemetaan role di koleksi 'users' - jangan
+                        // buat sesi sama sekali, dan putuskan sesi Firebase Auth-nya
+                        // supaya tidak terjebak di percobaan auto-redirect berulang.
+                        alert("⚠️ Akun Anda belum/tidak lagi memiliki hak akses ke sistem ini. Silakan hubungi Super Admin.");
+                        await signOut(auth);
+                        return;
                     }
 
                     const sessionData = {

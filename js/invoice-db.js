@@ -25,14 +25,25 @@ export async function generateNomorInvoiceBaru() {
     const bulan = String(now.getMonth() + 1).padStart(2, '0');
     const tahun = now.getFullYear();
 
+    // Diambil dari urutan TERBESAR yang pernah dipakai bulan ini (bukan
+    // sekadar jumlah dokumen yang masih tersisa) - supaya menghapus invoice
+    // yang bukan paling akhir (mis. invoice ke-2 dari 3) tidak membuat
+    // invoice BARU berikutnya kebetulan mendapat nomor yang sama dengan
+    // invoice ke-3 yang masih ada.
     const semuaInvoice = await ambilSemuaInvoice();
-    const jumlahBulanIni = semuaInvoice.filter(inv => {
-        if (!inv.tanggal) return false;
-        const [ty, tm] = inv.tanggal.split('-');
-        return Number(tm) === now.getMonth() + 1 && Number(ty) === tahun;
-    }).length;
+    const urutTerpakai = semuaInvoice
+        .filter(inv => {
+            if (!inv.tanggal) return false;
+            const [ty, tm] = inv.tanggal.split('-');
+            return Number(tm) === now.getMonth() + 1 && Number(ty) === tahun;
+        })
+        .map(inv => {
+            const cocok = String(inv.no_invoice || '').match(/^FT\/(\d+)\//);
+            return cocok ? parseInt(cocok[1], 10) : 0;
+        });
 
-    const urut = String(jumlahBulanIni + 1).padStart(3, '0');
+    const urutTerbesar = urutTerpakai.length > 0 ? Math.max(...urutTerpakai) : 0;
+    const urut = String(urutTerbesar + 1).padStart(3, '0');
     return {
         no_invoice: `FT/${urut}/${bulan}/${tahun}`,
         no_kwitansi: `KT/${urut}/${bulan}/${tahun}`
