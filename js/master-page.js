@@ -4,6 +4,12 @@ import { collection, addDoc, getDocs, deleteDoc, doc, updateDoc } from "https://
 import { escapeHtml } from "./utils.js";
 import { isKodeAkunValid } from "./accounting.js";
 
+// Cache daftar terkini - diisi ulang setiap kali muatUnitUsaha()/muatCOA()
+// berhasil memuat data, dipakai submit handler untuk mengecek kode duplikat
+// sebelum menambah dokumen baru (lihat bagian 3 di bawah).
+let UNIT_USAHA_CACHE = [];
+let COA_CACHE = [];
+
 // Menu aksi per-baris memakai pola dropdown/3-titik (bukan 2 tombol
 // terpisah) - konsisten dengan halaman Manajemen Jurnal. `prefix` membedakan
 // panel Unit Usaha dan COA supaya id HTML-nya tidak pernah bentrok satu sama
@@ -47,6 +53,7 @@ async function muatUnitUsaha() {
 
         if (snap.empty) {
             tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-stone-400 dark:text-stone-500">Belum ada master data unit usaha.</td></tr>';
+            UNIT_USAHA_CACHE = [];
             return;
         }
 
@@ -56,6 +63,7 @@ async function muatUnitUsaha() {
         const daftarUnit = [];
         snap.forEach(docSnap => daftarUnit.push({ id: docSnap.id, ...docSnap.data() }));
         daftarUnit.sort((a, b) => (a.kode || '').localeCompare(b.kode || '', 'id'));
+        UNIT_USAHA_CACHE = daftarUnit;
 
         daftarUnit.forEach(data => {
             const klasifikasiTeks = data.klasifikasi || '-';
@@ -150,6 +158,7 @@ async function muatCOA() {
         });
 
         coaList.sort((a, b) => String(a.kode).localeCompare(String(b.kode)));
+        COA_CACHE = coaList;
 
         if (coaList.length === 0) {
             tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-center text-stone-400 dark:text-stone-500">Belum ada master data COA (Chart of Accounts).</td></tr>';
@@ -239,16 +248,25 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             const btn = document.getElementById('btnSimpanUnit');
             const editId = document.getElementById('editIdUnit').value;
-            
-            btn.disabled = true;
-            btn.innerText = 'Menyimpan...';
-            
+
             const payload = {
                 kode: document.getElementById('kodeUnit').value.toUpperCase().trim(),
                 nama: document.getElementById('namaUnit').value.trim(),
                 klasifikasi: document.getElementById('klasifikasiUnit').value.trim(),
                 status: document.getElementById('statusUnit').value
             };
+
+            // Hanya dicek saat MENAMBAH (bukan edit) - kode unit usaha dipakai
+            // sebagai kunci pengelompokan transaksi per unit di Beranda/Analisa
+            // Bisnis, jadi dua unit dengan kode sama akan mengacaukan agregasi
+            // data di halaman-halaman tersebut.
+            if (!editId && UNIT_USAHA_CACHE.some(u => (u.kode || '').toUpperCase().trim() === payload.kode)) {
+                alert(`❌ Kode Unit Usaha "${payload.kode}" sudah terdaftar. Gunakan kode lain, atau edit data yang sudah ada lewat tombol Aksi di tabel.`);
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerText = 'Menyimpan...';
 
             try {
                 if (editId) {
@@ -290,6 +308,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 alert('❌ Kode akun harus berawalan angka 1-6 (1=Aset, 2=Liabilitas, 3=Ekuitas, 4=Pendapatan, 5=HPP, 6=Beban).\n\nKode di luar aturan ini tidak akan pernah muncul di Neraca maupun Laporan Laba Rugi.');
                 btn.disabled = false;
                 btn.innerText = editId ? 'Update COA' : 'Simpan COA';
+                return;
+            }
+
+            // Hanya dicek saat MENAMBAH (bukan edit) - kode COA dobel akan
+            // muncul berulang di autocomplete/pilihan akun, berisiko operator
+            // salah pilih baris yang kategori Sewa/Aset Tetap-nya berbeda.
+            if (!editId && COA_CACHE.some(c => String(c.kode || '').trim() === payload.kode)) {
+                alert(`❌ Kode Akun "${payload.kode}" sudah terdaftar. Gunakan kode lain, atau edit data yang sudah ada lewat tombol Aksi di tabel.`);
+                btn.disabled = false;
+                btn.innerText = 'Simpan COA';
                 return;
             }
 
