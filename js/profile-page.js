@@ -1,6 +1,6 @@
 // js/profile-page.js - Controller untuk profile.html
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getAuth, updatePassword } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { getAuth, updatePassword, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { doc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { CONFIG, db } from "./config.js";
 import { ambilUserAktif } from "./auth.js";
@@ -80,7 +80,8 @@ document.addEventListener("DOMContentLoaded", function() {
     if (formPassword) {
         formPassword.addEventListener("submit", async function(e) {
             e.preventDefault();
-            
+
+            const currentPassword = document.getElementById("currentPassword").value;
             const newPassword = document.getElementById("newPassword").value;
             const confirmPassword = document.getElementById("confirmPassword").value;
             const pesanEl = document.getElementById("pesanNotifikasi");
@@ -101,9 +102,14 @@ document.addEventListener("DOMContentLoaded", function() {
             btnSubmit.innerText = "Memproses Perubahan...";
 
             try {
-                // Proses update password ke server Firebase
                 const user = auth.currentUser;
                 if (user) {
+                    // Verifikasi ulang identitas dengan kata sandi saat ini sebelum
+                    // mengganti password - memenuhi syarat "recent login" Firebase
+                    // tanpa mengharuskan pengguna logout & login manual.
+                    const credential = EmailAuthProvider.credential(user.email, currentPassword);
+                    await reauthenticateWithCredential(user, credential);
+
                     await updatePassword(user, newPassword);
                     tampilkanPesan(pesanEl, "✅ Berhasil! Kata sandi Anda telah diperbarui.", "green");
                     formPassword.reset();
@@ -112,8 +118,11 @@ document.addEventListener("DOMContentLoaded", function() {
                 }
             } catch (error) {
                 console.error("Gagal ganti password:", error);
-                // Menangani error keamanan bawaan Firebase (wajib re-login)
-                if (error.code === 'auth/requires-recent-login') {
+                if (error.code === 'auth/invalid-credential' || error.code === 'auth/wrong-password') {
+                    tampilkanPesan(pesanEl, "❌ Kata sandi saat ini salah. Silakan periksa kembali.", "red");
+                } else if (error.code === 'auth/requires-recent-login') {
+                    // Fallback langka - seharusnya sudah tercegah oleh reauthenticate
+                    // di atas, tapi tetap ditangani agar pengguna tidak buntu.
                     tampilkanPesan(pesanEl, "⚠️ Keamanan: Anda harus logout dan login kembali sebelum diizinkan mengganti kata sandi.", "red");
                 } else {
                     tampilkanPesan(pesanEl, "❌ Gagal memperbarui kata sandi: " + error.message, "red");
