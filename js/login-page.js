@@ -1,6 +1,6 @@
 // js/login-page.js - Controller Halaman Login Lengkap (Branding, Anti-Loop, & Toggle Password)
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { CONFIG } from "./config.js";
 import { terapkanIkonPwaDariBranding } from "./pwa-icon.js";
@@ -69,10 +69,10 @@ document.addEventListener("DOMContentLoaded", function() {
     if (formLogin) {
         formLogin.addEventListener("submit", async function(e) {
             e.preventDefault();
-            
+
             const emailInput = document.querySelector('input[type="email"]');
             const btnSubmit = formLogin.querySelector('button[type="submit"]');
-            
+
             if (!emailInput || !passwordInput) return;
 
             const email = emailInput.value.trim();
@@ -94,7 +94,88 @@ document.addEventListener("DOMContentLoaded", function() {
             }
         });
     }
+
+    // 5. Panel "Lupa Kata Sandi" - tukar tampilan form login <-> form reset,
+    // supaya Super Admin (atau pengguna mana pun) tidak terkunci dari sistem
+    // hanya karena lupa kata sandi dan tidak ada Super Admin lain yang bisa
+    // membantu lewat menu Manajemen Pengguna.
+    const lupaPasswordLink = document.getElementById("lupaPasswordLink");
+    const btnBatalReset = document.getElementById("btnBatalReset");
+    const btnKirimReset = document.getElementById("btnKirimReset");
+    const panelLupaPassword = document.getElementById("panelLupaPassword");
+    const resetEmailInput = document.getElementById("resetEmailInput");
+    const pesanResetEl = document.getElementById("pesanResetPassword");
+    const emailInputLogin = document.querySelector('input[type="email"]');
+
+    if (lupaPasswordLink && panelLupaPassword && formLogin) {
+        lupaPasswordLink.addEventListener("click", function() {
+            if (resetEmailInput && emailInputLogin) resetEmailInput.value = emailInputLogin.value.trim();
+            formLogin.classList.add("hidden");
+            panelLupaPassword.classList.remove("hidden");
+        });
+    }
+
+    if (btnBatalReset && panelLupaPassword && formLogin) {
+        btnBatalReset.addEventListener("click", function() {
+            panelLupaPassword.classList.add("hidden");
+            formLogin.classList.remove("hidden");
+            if (pesanResetEl) pesanResetEl.classList.add("hidden");
+        });
+    }
+
+    if (btnKirimReset && resetEmailInput) {
+        btnKirimReset.addEventListener("click", async function() {
+            const email = resetEmailInput.value.trim();
+            if (!email) {
+                tampilkanPesanReset(pesanResetEl, "❌ Masukkan alamat email terlebih dahulu.", "red");
+                return;
+            }
+
+            const teksAsli = btnKirimReset.innerText;
+            btnKirimReset.disabled = true;
+            btnKirimReset.innerText = "Mengirim...";
+
+            // Pesan yang sama ditampilkan baik email terdaftar maupun tidak -
+            // mencegah halaman ini dipakai untuk menebak email mana saja yang
+            // sudah terdaftar di sistem (email enumeration).
+            const pesanUmum = "✅ Jika email tersebut terdaftar, tautan untuk mengatur kata sandi baru sudah dikirim. Silakan periksa kotak masuk (dan folder spam) Anda.";
+
+            try {
+                await sendPasswordResetEmail(auth, email);
+                tampilkanPesanReset(pesanResetEl, pesanUmum, "green");
+            } catch (error) {
+                console.error("Gagal mengirim email reset kata sandi:", error);
+                if (error.code === "auth/user-not-found" || error.code === "auth/invalid-email") {
+                    tampilkanPesanReset(pesanResetEl, pesanUmum, "green");
+                } else {
+                    tampilkanPesanReset(pesanResetEl, "❌ Gagal mengirim tautan reset: " + error.message, "red");
+                }
+            }
+
+            btnKirimReset.disabled = false;
+            btnKirimReset.innerText = teksAsli;
+        });
+    }
 });
+
+// Fungsi pembantu untuk notifikasi UI panel reset password - mengikuti pola
+// yang sama dengan tampilkanPesan() di js/profile-page.js.
+function tampilkanPesanReset(element, text, color) {
+    if (!element) return;
+    element.classList.remove(
+        "hidden",
+        "bg-red-50", "text-red-700", "border-red-200",
+        "dark:bg-red-900/20", "dark:text-red-400", "dark:border-red-900/40",
+        "bg-green-50", "text-green-700", "border-green-200",
+        "dark:bg-emerald-900/20", "dark:text-emerald-400", "dark:border-emerald-900/40"
+    );
+    element.innerText = text;
+    if (color === "red") {
+        element.classList.add("bg-red-50", "text-red-700", "border-red-200", "dark:bg-red-900/20", "dark:text-red-400", "dark:border-red-900/40");
+    } else {
+        element.classList.add("bg-green-50", "text-green-700", "border-green-200", "dark:bg-emerald-900/20", "dark:text-emerald-400", "dark:border-emerald-900/40");
+    }
+}
 
 // Fungsi memuat Branding Dinamis dari Firestore
 async function muatBrandingLogin() {
