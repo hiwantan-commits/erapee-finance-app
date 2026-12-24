@@ -85,6 +85,10 @@
 
                         <form id="formGantiPassword" class="space-y-5">
                             <div>
+                                <label class="block text-xs font-medium text-stone-600 dark:text-stone-300 mb-1.5">Kata Sandi Saat Ini</label>
+                                <input type="password" id="currentPassword" placeholder="Masukkan kata sandi Anda sekarang" class="form-input-elegant" required>
+                            </div>
+                            <div>
                                 <label class="block text-xs font-medium text-stone-600 dark:text-stone-300 mb-1.5">Kata Sandi Baru</label>
                                 <input type="password" id="newPassword" placeholder="Minimal 6 karakter" class="form-input-elegant" required minlength="6">
                             </div>
@@ -99,7 +103,7 @@
                                 </button>
                             </div>
                             <p class="text-[10px] text-stone-400 dark:text-stone-500 text-center mt-3 leading-relaxed">
-                                Catatan: Jika sistem mendeteksi sesi Anda sudah berlangsung terlalu lama, Anda mungkin akan diminta untuk melakukan login ulang demi memverifikasi otoritas perubahan sandi ini.
+                                Catatan: Kata sandi saat ini dipakai untuk memverifikasi otoritas Anda, supaya perubahan sandi tetap bisa dilakukan tanpa perlu logout dan login ulang.
                             </p>
                         </form>
                     </div>
