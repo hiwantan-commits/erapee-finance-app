@@ -6,6 +6,20 @@ import { ambilUserAktif } from "./auth.js";
 
 const app = initializeApp(CONFIG.FIREBASE_CONFIG);
 
+// Firestore membatasi ukuran TOTAL satu dokumen hingga 1 MiB, dan logo+favicon
+// disimpan sebagai Data URI base64 (±33% lebih besar dari file aslinya) di
+// SATU dokumen pengaturan_sistem/branding yang sama - jadi batas per file
+// sengaja dijaga jauh di bawah 1 MiB supaya keduanya muat bersamaan.
+const MAX_UKURAN_FILE_BYTES = 300 * 1024; // 300 KB
+
+function validasiUkuranFile(file) {
+    if (file.size > MAX_UKURAN_FILE_BYTES) {
+        alert(`⚠️ Ukuran file "${file.name}" terlalu besar (${(file.size / 1024).toFixed(0)} KB).\n\nMaksimal ${MAX_UKURAN_FILE_BYTES / 1024} KB per file - Firestore membatasi ukuran total satu dokumen hingga 1 MB, dan gambar akan membesar sekitar sepertiga lagi setelah dikonversi untuk disimpan.\n\nSilakan kompres atau perkecil gambar terlebih dahulu.`);
+        return false;
+    }
+    return true;
+}
+
 // Jalankan skrip saat halaman siap
 document.addEventListener("DOMContentLoaded", async function() {
     const user = ambilUserAktif();
@@ -34,6 +48,7 @@ function inisialisasiForm() {
         logoInput.addEventListener("change", function(e) {
             const file = e.target.files[0];
             if (file) {
+                if (!validasiUkuranFile(file)) { this.value = null; return; }
                 bacaFileKeBase64(file).then(base64 => {
                     previewLogo.src = base64;
                     previewLogo.style.display = "block";
@@ -47,6 +62,7 @@ function inisialisasiForm() {
         faviconInput.addEventListener("change", function(e) {
             const file = e.target.files[0];
             if (file) {
+                if (!validasiUkuranFile(file)) { this.value = null; return; }
                 bacaFileKeBase64(file).then(base64 => {
                     previewFavicon.src = base64;
                     previewFavicon.style.display = "block";
